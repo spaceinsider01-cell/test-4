@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proof-or-Silence</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;800&family=Noto+Sans+Devanagari:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14142b;--mute:#5f6478;--line:#e6e6f2;--brand:#5b4bf5;--soft:#f3f2ff}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.6 "Noto Sans","Noto Sans Devanagari",sans-serif}
+.wrap{max-width:960px;margin:auto;padding:0 20px}a{color:inherit;text-decoration:none}
+nav{border-bottom:1px solid var(--line);padding:14px 0}nav .wrap{display:flex;justify-content:space-between}nav a{margin-left:20px}
+header{background:linear-gradient(var(--soft),#fff);text-align:center;padding:64px 0 24px}
+h1{font-size:clamp(2.2rem,5vw,3.4rem);line-height:1.15;margin:0}h2{text-align:center;font-size:1.8rem;margin:64px 0 24px}
+header p{color:var(--mute);max-width:36em;margin:12px auto 32px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:0 20px 50px #5b4bf51f}
+form{display:grid;gap:16px;justify-items:center}label{display:grid;gap:6px;font-weight:600}label.drop{width:100%}
+.drop input{width:100%;border:2px dashed #b9b2fb;border-radius:14px;background:var(--soft);padding:44px 16px;text-align:center;cursor:pointer}
+input,button{font:inherit;padding:10px 14px;border:1px solid var(--line);border-radius:10px}
+button,input::file-selector-button{background:var(--brand);color:#fff;border:0;border-radius:10px;font-weight:600;cursor:pointer}
+input::file-selector-button{font:inherit;padding:8px 16px;margin-right:12px}button{padding:12px 36px}button:disabled{opacity:.6}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.cards div,.item,details{border:1px solid var(--line);border-radius:16px;padding:20px}
+.cards b{display:block;margin-bottom:6px}.cards span{color:var(--mute)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:32px;text-align:center}
+.stats div{background:var(--soft);border-radius:16px;padding:14px}.stats b{display:block;font-size:2rem;color:var(--brand)}
+.item{margin:12px 0}.quote{display:block;width:100%;text-align:left;background:var(--soft);color:var(--ink);font-weight:400;padding:10px 14px;margin-top:10px}
+.old{text-decoration:line-through;color:var(--mute);margin-top:12px}.warn{color:#9a3412}
+details{margin:10px 0}summary{cursor:pointer;font-weight:600}
+footer{background:var(--ink);color:#c9cbe0;text-align:center;padding:32px 20px 100px;margin-top:64px}
+audio{position:fixed;left:0;bottom:0;width:100%}
+.small{font-size:.9rem;color:var(--mute)}#status{min-height:1.5em}
+</style></head><body><nav><div class="wrap"><b>Proof-or-Silence</b><span><a href="#how">How it works</a><a href="#faq">FAQ</a></span></div></nav>
+<header><div class="wrap"><h1>AI meeting notes with proof</h1>
+<p>Turn a Hinglish, Hindi or English call into decisions, tasks and open questions, each linked to the words that were said.</p>
+<div class="panel" id="try"><form id="f">
+<label class="drop">Drop your recording here or choose a file<input type="file" name="file" accept=".mp3,.wav,audio/mpeg,audio/wav" required></label>
+<label>Meeting date<input type="date" name="meeting_date" required></label>
+<button id="analyze">Analyze meeting</button></form><p id="status" role="status">MP3 or WAV · Maximum upload size: 100 MB</p></div></div></header>
+<main class="wrap"><div id="out"></div><h2 id="how">How it works</h2><div class="cards"><div><b>1. Upload</b><span>Add your recording and the meeting date.</span></div><div><b>2. AI analyzes</b><span>Speech becomes text, then key items are picked out.</span></div><div><b>3. Check the proof</b><span>Select a quote to hear that exact moment.</span></div></div><h2>What you get</h2><div class="cards"><div><b>Final decisions</b><span>A reversed decision is shown beside the new one.</span></div><div><b>Action items</b><span>Owner and a real date when the call supports them.</span></div><div><b>Open questions</b><span>What the team still needs to answer.</span></div></div><h2 id="faq">Questions</h2>
+<details><summary>Can it be wrong?</summary><p>Yes. A matched quote shows the words were said, not that the summary reads them correctly. Listen before you act.</p></details>
+<details><summary>Which languages work?</summary><p>It is set up for English, Hindi and Hinglish. Noisy or overlapping speech can lower accuracy.</p></details>
+<details><summary>Where does my audio go?</summary><p>Your audio is sent to Deepgram for transcription. The transcript is sent to Google Gemini for extraction. Configure both API keys on your server.</p></details>
+</main><footer>Proof-or-Silence. No proof, no item.</footer>
+<audio id="player" controls hidden></audio>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => Object.assign(document.createElement(tag), {textContent: text ?? "", className: cls || ""});
+const clock = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+function proof(e) {
+  const b = el("button", `▶ ${clock(e.start)}  Speaker ${e.speaker}: “${e.quote}”`, "quote");
+  b.type = "button";
+  b.onclick = () => { $("player").currentTime = e.start; $("player").play(); };
+  return b;
+}
+function show(data) {
+  const out = $("out"); out.replaceChildren();
+  const stats = el("div", "", "stats");
+  for (const [t, n] of [["decision","Decisions"],["action","Action items"],["question","Open questions"]]) {
+    const s = el("div", n); s.prepend(el("b", data.items.filter(i => i.type === t).length)); stats.append(s);
+  }
+  out.append(stats);
+  for (const [type, title] of [["decision","Decisions"],["action","Action items"],["question","Open questions"]]) {
+    out.append(el("h2", title));
+    const list = data.items.filter(i => i.type === type);
+    if (!list.length) out.append(el("p", "Nothing with proof found."));
+    for (const i of list) {
+      const card = el("div", "", "item");
+      card.append(el("strong", i.text));
+      if (type === "action") card.append(el("div", `Owner: ${i.owner || "not stated"}. Due: ${i.deadline || "not stated"}${i.deadline_phrase ? ` (said “${i.deadline_phrase}”)` : ""}`));
+      if (i.unsure) card.append(el("div", "Please check: " + i.unsure, "warn"));
+      (i.evidence || []).forEach(e => card.append(proof(e)));
+      if (i.reverses) { card.append(el("div", "Replaced: " + i.reverses.text, "old")); card.append(proof(i.reverses)); }
+      out.append(card);
+    }
+  }
+  if (data.dropped) out.append(el("p", `${data.dropped} item(s) hidden because their quote was not found in the transcript.`, "warn"));
+  const d = el("details"); d.append(el("summary", "Full transcript"));
+  (data.transcript || []).forEach(u => d.append(el("p", `${clock(u.start)} Speaker ${u.speaker}: ${u.text}`)));
+  out.append(d);
+}
+$("f").onsubmit = async ev => {
+  ev.preventDefault();
+  const form = new FormData($("f")), btn = $("f").querySelector("button");
+  btn.disabled = true; $("out").replaceChildren();
+  $("status").textContent = "Transcribing and checking evidence. Long recordings take a few minutes.";
+  const audioUrl = URL.createObjectURL(form.get("file"));
+  $("player").src = audioUrl; $("player").hidden = false;
+  try {
+    const r = await fetch("/analyze", {method: "POST", body: form});
+    const data = await r.json().catch(() => ({detail: "Server returned an unreadable response."}));
+    if (!r.ok) throw new Error(data.detail || "Analysis failed.");
+    show(data); $("status").textContent = "Done. Select any quote to hear it.";
+  } catch (e) { $("status").textContent = e.message || "Something went wrong."; }
+  finally { btn.disabled = false; }
+};
+</script></body></html>
